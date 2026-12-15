@@ -85,7 +85,7 @@ export type PublicPhoto = {
 
 export const mediaUrl = (key: string) => (key ? `/media/${key}` : '');
 
-export async function photos(env: Env, album: 'photography' | 'hiking'): Promise<PublicPhoto[]> {
+export async function photos(env: Env, album: 'photography' | 'hiking' | 'dj'): Promise<PublicPhoto[]> {
   if (!env.MEDIA) return [];
   return (await items(env, 'photos', { album })).map((p) => ({
     id: String(p.id),
@@ -111,10 +111,23 @@ export type PublicSession = {
   tracklist: string[];
   audioUrl: string;
   cover: string;
+  /** the mix's loudness, 240 levels as letters 1-9a-z (table dj_waveforms, migrations/0009); empty = none */
+  waveform: string;
 };
 
+/** Stored waveforms by audio link (migrations/0009): a session has one only while its audio link is that file. */
+async function waveforms(env: Env): Promise<Map<string, string>> {
+  await ensureDb(env);
+  if (!env.DB) return new Map();
+  return safe('waveforms', new Map<string, string>(), async () => {
+    const { results } = await env.DB!.prepare('SELECT audio_url, levels FROM dj_waveforms').all<{ audio_url: string; levels: string }>();
+    return new Map(results.filter((r) => /^[1-9a-z]{16,1000}$/.test(r.levels)).map((r) => [r.audio_url, r.levels]));
+  });
+}
+
 export async function sessions(env: Env): Promise<PublicSession[]> {
-  return (await items(env, 'dj')).map((s) => ({
+  const [rows, waves] = await Promise.all([items(env, 'dj'), waveforms(env)]);
+  return rows.map((s) => ({
     id: String(s.id),
     number: Number(s.number),
     title: String(s.title),
@@ -124,5 +137,6 @@ export async function sessions(env: Env): Promise<PublicSession[]> {
     tracklist: String(s.tracklist).split('\n').map((l) => l.trim()).filter(Boolean),
     audioUrl: String(s.audio_url),
     cover: env.MEDIA ? mediaUrl(String(s.cover_key)) : '',
+    waveform: waves.get(String(s.audio_url)) ?? '',
   }));
 }

@@ -24,7 +24,7 @@ Contents: [1 Conventions](#1-http-conventions) · [2 Pages](#2-pages) · [3 Publ
 | Live data | Polled endpoints answer `Cache-Control: no-store` (the edge cache sits behind them, server-side). |
 | Browser writes | Every POST/PUT/PATCH/DELETE must pass `sameOrigin()`: the `Origin` header is absent or equals this site's origin. |
 | Admin | `isAdmin()`: cookie `hm_admin` (set by `/admin/login`) **or** `Authorization: Bearer <ADMIN_TOKEN>`. Admin writes check both admin and same-origin (`guard`/`guardDb`); a Bearer call from a script sends no Origin and passes. |
-| Hidden pages | A page switched off in /admin → `settings.pages[key] === false` → 404 for visitors, on its page **and** its API (`/api/reply`, `/api/dj/requests`, `/api/homelab*`). Admins still see it. |
+| Hidden pages | A page switched off in /admin → `settings.pages[key] === false` → 404 for visitors, on its page **and** its API (`/api/reply`, `/api/dj/requests`, `/api/dj/booking`, `/api/homelab*`). Admins still see it. |
 | Canonical URL | `www.` → 301 to apex. Trailing slash → 301 without it. `/trail-runner` → `/hiking`, `/lab` → `/reply`. |
 
 ---
@@ -49,7 +49,7 @@ the key in `client/main.ts` `pages`.
 | `/muse` | `muse` | `pages/muse.tsx` | — | no | `museRelease()` |
 | `/404` + any unknown | `not-found` | `pages/notfound.tsx` | `initNotFound` | — | |
 | `/admin` | (own document) | `admin.tsx` | `client/admin.ts` | — | `admin-initial` |
-| `/media/:key` | — | R2 object | — | — | published media for everyone, drafts for admins only |
+| `/media/:key` | — | R2 object | — | — | published media for everyone, drafts for admins only. `mixes/…` (DJ audio): public while a **published** `dj_sessions` row's `audio_url` contains `/media/<key>`; answers `Range` with 206 + `Content-Range` (`media.serve`) |
 
 Router contract: the client router requests pages with header `X-Router: 1` and swaps only `<main>`. A server page
 must therefore put **everything page-specific inside `<main>`** (including its JSON islands), and nothing
@@ -63,6 +63,7 @@ page-specific outside it. Links with `data-no-router`, `target`, `download`, or 
 | --- | --- | --- | --- | --- | --- |
 | `POST /api/reply` | JSON `{ name?: string≤60, email?: string≤200, message: string≤2000, website?: honeypot }` | `{ ok: true }` | 400, 403, 404 (page hidden), 429, 503 (no D1) | — | `lib/reply.ts` |
 | `POST /api/dj/requests` | JSON `{ request: string≤200, name?: string≤40, website? }` | `{ ok: true }` (saved unpublished) | 400, 403, 404, 429, 503 | — | `lib/requests.ts` |
+| `POST /api/dj/booking` | JSON `{ name: string≤60, email: string≤200, event?: one of `EVENT_TYPES`, date?: `YYYY-MM-DD` (yesterday … 3 years ahead), message: string≤1500, website?: honeypot }` | `{ ok: true }` (kept in `messages` as a /reply message, emailed like one with its own subject) | 400 `{ error, field }` (`field` = the form field to fix), 403, 404 (page hidden), 429 (`booking`, 1 a minute / 5 a day per IP; daily message cap), 503 | — | `lib/booking.ts` |
 | `POST /api/chat` | JSON `{ message: string≤2000, history?: {role,content}[] (last 8) }` | `text/event-stream` (§5) | JSON `{error}`: 400, 403, 413, 415, 429 (+`Retry-After`), 502, 503, 504 | no-store | `lib/chat.ts` |
 | `GET /api/live-status` | — | `LiveStatus` (`lib/live.ts`) | — | no-store | `lib/live.ts` |
 | `GET /api/dj-status` | — | `{ live: boolean, listeners: number }` | — | no-store | `lib/radio.ts` |
@@ -155,7 +156,7 @@ which returns `null` on a missing or broken island. Readers must cope with `null
 | `site-nav` | `layout.tsx` (every page, outside `<main>`) | `{ menu: {href,label}[], pages: {href,label}[] }` (never settings) | `client/lib/nav.ts`, `client/lib/chat.ts` |
 | `live-initial` | `layout.tsx` | `LiveStatus` (+`label`) | `client/lib/live.ts` |
 | `photo-data` | `album.tsx` (in `<main>`) | `PublicPhoto[]` (`lib/content.ts`) | `client/pages/album.ts` |
-| `mix-data` | `dj.tsx` (in `<main>`) | `{ id, no, title, audioUrl }[]` (from `PublicSession`) | `client/pages/dj.ts` |
+| `mix-data` | `dj.tsx` (in `<main>`) | `{ id, no, title, audioUrl, wave }[]` (from `PublicSession`; `wave` = 240 levels `1-9a-z` or `''`) | `client/pages/dj.ts`, `client/pages/dj-wave.ts` |
 | `project-data` | `coder.tsx` (in `<main>`) | `Project[]` | `client/pages/coder.ts` |
 | `admin-initial` | `admin.tsx` | `{ live, presence, data: AdminData \| null }` (**admin page only**: it contains private settings) | `client/admin.ts` |
 
@@ -248,8 +249,9 @@ Public functions each module offers to others (others call **only** these):
 | `identities`, `projects`, `music_items`, `now_items`, `links`, `services` | `cms.ts` (`COLLECTIONS`) | flag `visible` |
 | `photos` | `cms.ts` + `media.ts` | flag `published` (draft by default); `image_key`/`thumb_key` → R2 |
 | `dj_sessions` | `cms.ts` | `number` is unique (enforced in code); `cover_key` → R2 |
+| `dj_waveforms` (audio_url PK, levels, created_at) | migrations write, `content.ts` reads | a mix's loudness by audio link; a session shows it only while its `audio_url` is that file |
 | `dj_requests` | `requests.ts` writes, `cms.ts` admin | unpublished until approved |
-| `messages` | `reply.ts` | private, admin only |
+| `messages` | `reply.ts` (+ `booking.ts` via `saveMessage`) | private, admin only; DJ booking requests start with `DJ booking request` |
 | `d1_migrations` | `db.ts` | applied migration names (same table `wrangler` uses) |
 
 Every collection table has `id TEXT PK` (12 hex chars from `newId`), `sort_order`, its flag, `created_at`,
@@ -264,7 +266,7 @@ Every collection table has `id TEXT PK` (12 hex chars from `newId`), `sort_order
 | `presence` | `presence.ts` | `Presence` JSON |
 | `spotify:refresh`, `spotify:access`, `spotify:user` | `spotify.ts` | token / `{token,exp}` / display name |
 | `spotify:oauth:<state>` | `spotify.ts` | `'1'` · 600 s |
-| `<limit.key>:recent:<hash>`, `<limit.key>:day:<hash>` | `reply.ts` `allowed()` | rate limits for `reply` and `request` · 60 s / 1 day |
+| `<limit.key>:recent:<hash>`, `<limit.key>:day:<hash>` | `reply.ts` `allowed()` | rate limits for `reply`, `request` and `booking` · 60 s / 1 day |
 | `admin:fail:<ip>` | `index.tsx` login | failure count · 300 s |
 | `mixes` | `db.ts` (read once, legacy) | pre-CMS DJ mixes, kept as backup |
 
@@ -272,7 +274,8 @@ New features pick a new prefix (`<module>:…`) and add a row here.
 
 ### R2 (`MEDIA`)
 
-Keys: `photos/photography/<id>-<rand>[-t].<ext>`, `photos/hiking/…`, `covers/<id>-<rand>.<ext>`
+Keys: `photos/photography/<id>-<rand>[-t].<ext>`, `photos/hiking/…`, `photos/dj/…`, `covers/<id>-<rand>.<ext>`,
+`mixes/<name>-<rand>.(m4a|mp3)` (DJ audio, uploaded with `wrangler r2 object put`, linked from a session's `audio_url`)
 (`validKey` in `media.ts` is the definition). Written only by `media.putImage`, deleted by `media.deleteKeys`,
 served only through `/media/:key`.
 
@@ -297,7 +300,7 @@ served only through `/media/:key`.
 | Icecast (`RADIO_STREAM_URL`, `RADIO_STATUS_URL` = `status-json.xsl`) | worker →, browser streams | `parseIcecast` in `radio.ts` | not live |
 | Spotify Web API + Accounts | worker → | `spotify.ts` (scopes `SCOPES`) | `state: 'error' \| 'disconnected' \| 'unconfigured'` |
 | LRCLIB | worker → | `lyrics.ts` | `state: 'error'` (cached 2 min) |
-| Resend | worker → | `reply.ts` `emailMessage` | message kept in D1 with `emailed = 0` |
+| Resend | worker → | `reply.ts` `emailMessage` (sender `sender()`: /admin's sender unless it is a free-mail address Resend can't send from, else `EMAIL_FROM`) | message kept in D1 with `emailed = 0`; the refusal is logged (`resend <status> …`) |
 | Chat bridge → OpenClaw | worker → tunnel → | §5, `bridge/chat-bridge.mjs` | 503 |
 
 ---

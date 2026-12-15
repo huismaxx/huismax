@@ -13,8 +13,9 @@ import { authorizeUrl, configured, connectedAs, disconnect, handleCallback, nowP
 import { ensureDb } from './lib/db';
 import * as cms from './lib/cms';
 import { identities, items, photos, requests, sessions, settings, site, type Site } from './lib/content';
-import { deleteKeys, dim, LIMITS, putImage, readImage, serve, UploadError, validKey } from './lib/media';
+import { deleteKeys, dim, LIMITS, putImage, readImage, serve, UploadError, validKey, type ImagePrefix } from './lib/media';
 import { allowed, emailMessage, listMessages, saveMessage, underCap, validateReply } from './lib/reply';
+import { BOOKING_LIMIT, BOOKING_YEARS, BookingError, bookingMessage, bookingSubject, EVENT_TYPES, MAX_BOOKING, validateBooking } from './lib/booking';
 import { REQUEST_LIMIT, saveRequest, underRequestCap, validateRequest } from './lib/requests';
 import { findLyrics, type Lyrics } from './lib/lyrics';
 import { cacher, checkServices, history as homelabHistory, host as homelabHost, overview as homelabOverview, SERVER_ID } from './lib/homelab';
@@ -64,7 +65,7 @@ async function page(c: C, key: PageKey, title: string | undefined, body: (live: 
   const [live, s] = await Promise.all([getLiveStatus(c.env, mockParam(c)), site(c.env)]);
   const cmsKey = HIDEABLE[key];
   if (cmsKey && !s.settings.pages[cmsKey] && !(await isAdmin(c))) return notFound(c);
-  const description = (cmsKey && s.settings.intros[cmsKey]) || s.settings.description;
+  const description = (cmsKey && s.settings.intros[cmsKey]) || (key === 'dj' ? s.settings.dj.pitch : '') || s.settings.description;
   return c.html(
     <Layout page={key} title={title} description={description} live={live} site={s} analytics={c.env.UMAMI_WEBSITE_ID?.trim()} inbox={key === 'start' ? undefined : c.env.CHATWOOT_INBOX_ID?.trim()}>
       {await body(live, s)}
@@ -74,6 +75,9 @@ async function page(c: C, key: PageKey, title: string | undefined, body: (live: 
 }
 
 const intro = (s: Site, k: cms.PageKeyCms) => s.settings.intros[k];
+
+/** R2 folder of a photo album (the album itself was checked against cms.COLLECTIONS.photos). */
+const albumPrefix = (album: unknown): ImagePrefix => (album === 'hiking' ? 'photos/hiking' : album === 'dj' ? 'photos/dj' : 'photos/photography');
 
 /* ——— pages ——— */
 
@@ -110,8 +114,20 @@ app.get('/hiking', async (c) => {
 });
 app.get('/trail-runner', (c) => c.redirect('/hiking', 301));
 app.get('/dj', async (c) => {
-  const [list, picked] = await Promise.all([sessions(c.env), requests(c.env)]);
-  return page(c, 'dj', 'DJ', (live, s) => <DJ live={live} sessions={list} requests={picked} ready={!!c.env.DB} intro={intro(s, 'dj')} />);
+  const [list, picked, pics] = await Promise.all([sessions(c.env), requests(c.env), photos(c.env, 'dj')]);
+  return page(c, 'dj', 'DJ', (live, s) => (
+    <DJ
+      live={live}
+      sessions={list}
+      requests={picked}
+      ready={!!c.env.DB}
+      intro={intro(s, 'dj')}
+      profile={s.settings.dj}
+      photos={pics}
+      links={s.links.map((l) => ({ label: String(l.label), url: String(l.url) })).filter((l) => /^https:\/\//.test(l.url))}
+      booking={{ events: EVENT_TYPES, max: MAX_BOOKING, years: BOOKING_YEARS }}
+    />
+  ));
 });
 app.get('/vibe-coder', async (c) => {
   const list = await items(c.env, 'projects');
@@ -163,10 +179,12 @@ app.get('/media/:key{.+}', async (c) => {
   const key = c.req.param('key');
   if (!c.env.MEDIA || !c.env.DB || !validKey(key)) return c.text('not found', 404);
   await ensureDb(c.env);
-  // public only if the photo / session it belongs to is published
+  // public only if the photo / session it belongs to is published (a mix: a session whose audio link points at it)
   const row = key.startsWith('covers/')
     ? await c.env.DB.prepare('SELECT published FROM dj_sessions WHERE cover_key = ?').bind(key).first<{ published: number }>()
-    : await c.env.DB.prepare('SELECT published FROM photos WHERE image_key = ?1 OR thumb_key = ?1').bind(key).first<{ published: number }>();
+    : key.startsWith('mixes/')
+      ? await c.env.DB.prepare('SELECT published FROM dj_sessions WHERE instr(audio_url, ?) > 0 ORDER BY published DESC LIMIT 1').bind(`/media/${key}`).first<{ published: number }>()
+      : await c.env.DB.prepare('SELECT published FROM photos WHERE image_key = ?1 OR thumb_key = ?1').bind(key).first<{ published: number }>();
   if (!row) return c.text('not found', 404);
   const isPublic = row.published === 1;
   if (!isPublic && !(await isAdmin(c))) return c.text('not found', 404);
@@ -214,6 +232,31 @@ app.post('/api/ideas', async c => {
  const saved = await saveIdea(c.env,idea);
  c.executionCtx.waitUntil(emailIdea(c.env,await settings(c.env),saved));
  return c.json({ok:true});
+});
+
+/* ——— booking requests (public, the form at the end of /dj) ——— */
+
+app.post('/api/dj/booking', async (c) => {
+  if (!sameOrigin(c)) return c.json({ error: 'bad origin' }, 403);
+  if (!c.env.DB) return c.json({ error: 'booking requests are offline right now' }, 503);
+  const s = await settings(c.env);
+  // hiding the DJ page in /admin also closes the form
+  if (!s.pages.dj) return c.json({ error: 'not found' }, 404);
+  const b = await c.req.json<Record<string, unknown>>().catch(() => null);
+  if (!b) return c.json({ error: 'invalid json' }, 400);
+  if (typeof b.website === 'string' && b.website) return c.json({ ok: true }); // honeypot
+  let booking;
+  try {
+    booking = validateBooking(b);
+  } catch (e) {
+    return c.json({ error: (e as Error).message, field: e instanceof BookingError ? e.field : undefined }, 400);
+  }
+  if (!(await underCap(c.env))) return c.json({ error: 'too many messages right now. try again later' }, 429);
+  const limited = await allowed(c.env, c.req.header('CF-Connecting-IP') ?? 'local', BOOKING_LIMIT);
+  if (limited) return c.json({ error: limited }, 429);
+  const saved = await saveMessage(c.env, bookingMessage(booking));
+  c.executionCtx.waitUntil(emailMessage(c.env, s, saved, bookingSubject(booking)));
+  return c.json({ ok: true });
 });
 
 /* ——— requests for the next live set (public, the form on /dj) ——— */
@@ -446,7 +489,7 @@ app.post('/api/admin/photos', async (c) => {
     const form = await c.req.parseBody();
     const fields = cms.validate(cms.COLLECTIONS.photos, form, true);
     const id = cms.newId();
-    const prefix = fields.album === 'hiking' ? 'photos/hiking' : 'photos/photography';
+    const prefix = albumPrefix(fields.album);
     const image = await readImage(form.image, LIMITS.image, 'image');
     const thumb = form.thumb ? await readImage(form.thumb, LIMITS.thumb, 'thumbnail') : null;
     const written: string[] = [];
@@ -475,7 +518,7 @@ app.put('/api/admin/photos/:id/image', async (c) => {
   if (!old) return c.json({ error: 'not found' }, 404);
   try {
     const form = await c.req.parseBody();
-    const prefix = old.album === 'hiking' ? 'photos/hiking' : 'photos/photography';
+    const prefix = albumPrefix(old.album);
     const image = await readImage(form.image, LIMITS.image, 'image');
     const thumb = form.thumb ? await readImage(form.thumb, LIMITS.thumb, 'thumbnail') : null;
     const written: string[] = [];

@@ -155,6 +155,13 @@ The same guards as /reply apply:
 
 Hiding the DJ page in /admin also closes the form.
 
+## DJ page (press kit)
+
+`/dj` doubles as Max's DJ page: the logo (`views/pages/dj-logo.tsx`, files for flyers in `public/dj/`), a one-sentence pitch and a two-paragraph bio (/admin → dj → "top of the page", `settings.dj`), the newest mix in the console with its real waveform (click or drag to jump, arrow keys too), the photos (album `dj` in /admin: the first opens the page, the second sits by the bio, the rest are the photos section), the site's links as "follow", and a booking form.
+
+- **Mixes:** upload the audio to R2 under `mixes/<name>-<rand>.m4a` (`npx wrangler r2 object put huismax-media/mixes/… --file … --content-type audio/mp4 --remote`; move the `moov` atom to the front first, `ffmpeg -i in.m4a -c copy -movflags +faststart out.m4a`), then add a DJ session in /admin whose audio link is `https://huismax.com/media/mixes/…`. `/media` serves it only while a published session links to it, with range requests so the player can seek. A waveform comes from a migration (`dj_waveforms`, keyed by the audio link); a mix without one simply has none.
+- **Booking:** `POST /api/dj/booking` (name, email, optional event type and date, message). Kept with the /reply messages (/admin → reply, first line "DJ booking request") and emailed like them, subject "huismax — dj booking from <name>", reply-to the visitor. Same guards as the requests: same origin, honeypot, one a minute and five a day per visitor, the site-wide message cap. The email goes to the reply destination (/admin → settings, else the `REPLY_TO` secret); without one, requests are only kept.
+
 ## Homelab
 
 `/homelab` shows the servers: the overall status, each server's CPU, memory, storage, network, uptime and Docker containers, and history charts on `/homelab/<id>`. Under it are the self-hosted sites, which you edit in `/admin` → homelab, each with a live up/down check.

@@ -71,6 +71,7 @@ huismax/
 | `lyrics.ts` | spotify | 🟢 | LRCLIB lookup, LRC parsing |
 | `reply.ts` | reply | 🟠 | /reply validation, rate limits (`allowed`, `Limit`, `ipBucket`, also used by dj + chat), email |
 | `requests.ts` | dj | 🟢 | DJ song requests |
+| `booking.ts` | dj | 🟢 | DJ booking requests (`validateBooking`, `EVENT_TYPES`, `BookingError` with the field to fix) |
 | `chat.ts` | chat | 🟠 | `/api/chat` → bridge proxy |
 | `homelab.ts` | homelab | 🟢 | Monitoring API client, health assessment, demo data, service checks |
 | `homelab-api.ts` | homelab | 🟢 | legacy-endpoint adapter (combine, mergeHistory) |
@@ -89,7 +90,7 @@ huismax/
 | `components/audiobar.tsx` | platform | 🟠 | global player markup (`data-player-*`) |
 | `pages/home.tsx` | pages-static | 🟢 | `/` |
 | `pages/album.tsx` | gallery | 🟢 | `/photographer`, `/hiking` |
-| `pages/dj.tsx` | dj | 🟢 | `/dj` |
+| `pages/dj.tsx`, `pages/dj-logo.tsx` | dj | 🟢 | `/dj` (logo + pitch, mix console, bio, photos, requests, booking); the DJ logo as inline SVG |
 | `pages/coder.tsx` | pages-static | 🟢 | `/vibe-coder` |
 | `pages/music.tsx` | spotify | 🟢 | `/music` |
 | `pages/now.tsx` | pages-static | 🟢 | `/now` |
@@ -114,7 +115,7 @@ huismax/
 | `lib/chat.ts`, `lib/chat-format.ts`, `lib/assistant-api.ts`, `lib/sse.ts` | chat | 🟠 | chat panel, safe formatting, `/api/chat` client, SSE parser |
 | `pages/home.ts` | pages-static | 🟢 | homepage effects |
 | `pages/album.ts` | gallery | 🟢 | grid/index + lightbox |
-| `pages/dj.ts`, `pages/dj-lyrics.ts`, `pages/dj-requests.ts` | dj | 🟢 | console, mixes, request form |
+| `pages/dj.ts`, `pages/dj-lyrics.ts`, `pages/dj-requests.ts`, `pages/dj-wave.ts`, `pages/dj-booking.ts` | dj | 🟢 | console, mixes, request form, the mix's waveform (seek), booking form |
 | `pages/coder.ts` | pages-static | 🟢 | project previews |
 | `pages/music.ts`, `pages/music-lyrics.ts` | spotify | 🟢 | now playing + lyrics |
 | `pages/reply.ts` | reply | 🟢 | contact form |
@@ -137,13 +138,14 @@ huismax/
 | `bridge/chat-bridge.mjs` | chat | 🟠 | the bridge: auth, limits, OpenClaw streaming → SSE |
 | `bridge/server.mjs` | chat | 🟢 | starts the bridge, loads its env |
 | `bridge/chat-bridge.service`, `chat-bridge.env.example` | chat | 🟢 | systemd unit, settings names |
-| `migrations/0001_cms.sql` … `0004_*.sql` | cms | 🔴 | applied; **never edit**, add `0005_*.sql` |
+| `migrations/0001_cms.sql` … `0009_*.sql` | cms | 🔴 | applied; **never edit**, add `0010_*.sql`. `0009_dj_page.sql`: first mix + its waveform (`dj_waveforms`), DJ photos, Instagram link |
+| `public/dj/huismax-dj-logo*.svg`, `huismax-dj-mark.svg` | dj | 🟢 | DJ logo files for flyers (linked from /dj) |
 | `test/chat-bridge.test.ts`, `live-chat.test.ts` | chat | 🟢 | |
 | `test/homelab.test.ts` | homelab | 🟢 | one clock-dependent case is flaky |
 | `test/lyrics.test.ts` | spotify | 🟢 | |
 | `test/radio.test.ts` | live | 🟢 | |
 | `test/redirect.test.ts` | platform | 🟢 | canonical URL rules |
-| `test/requests.test.ts` | dj | 🟢 | |
+| `test/requests.test.ts`, `test/dj-page.test.ts` | dj | 🟢 | `dj-page`: the page, mix range requests, booking, admin edits |
 | `test/muse-release.test.ts` | muse | 🟢 | |
 | `test/boundaries.test.ts` | platform | 🔴 | import rules (ARCHITECTURE.md §2) |
 
@@ -157,7 +159,7 @@ Which files to touch for a change, and the most likely shared file to watch.
 | --- | --- | --- |
 | Homepage text/identities | /admin (data), `views/pages/home.tsx`, `client/pages/home.ts`, `styles/pages/home.css` | identities fallback in `content.ts` 🟠 |
 | Galleries | `views/pages/album.tsx`, `client/pages/album.ts`, `styles/pages/album.css` | `media.ts` 🟠, `photo-data` island 🟠 |
-| DJ page / requests | `views/pages/dj.tsx`, `client/pages/dj*.ts`, `lib/requests.ts`, `styles/pages/dj.css` | `mix-data` island, `player.ts` 🟠 |
+| DJ page / requests / booking | `views/pages/dj*.tsx`, `client/pages/dj*.ts`, `lib/requests.ts`, `lib/booking.ts`, `styles/pages/dj.css`; pitch + bio in /admin → dj (`settings.dj`), photos = album `dj` | `mix-data` island, `player.ts` 🟠, `/media` `mixes/` rule in `index.tsx` 🔴 |
 | Live / radio | `lib/live.ts`, `lib/radio.ts`, `client/lib/live.ts` 🟠 | `LiveStatus` shape is read everywhere |
 | Spotify / lyrics | `lib/spotify.ts`, `lib/lyrics.ts`, `client/lib/spotify.ts`, `client/pages/music*.ts` | `edgeData` and `LYRICS_VERSION` in `index.tsx` 🔴 |
 | Reply form | `views/pages/reply.tsx`, `client/pages/reply.ts`, `lib/reply.ts` 🟠 | `allowed()` is shared with dj + chat |

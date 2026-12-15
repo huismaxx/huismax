@@ -21,8 +21,15 @@ export function validateReply(input: Record<string, unknown>) {
 }
 
 export const destination = (env: Env, s: Settings) => s.replyTo || env.REPLY_TO || '';
+/**
+ * Resend sends only from domains verified in its account, and nobody can verify a free-mail domain: a sender like
+ * "Max <someone@gmail.com>" in /admin is refused (403) on every email. Such a sender is skipped for EMAIL_FROM.
+ */
+const FREE_MAIL = /@(gmail|googlemail|yahoo|ymail|outlook|hotmail|live|msn|icloud|me|mac|aol|proton|protonmail|gmx|qq|163|126)\.[a-z.]+>?$/i;
+export const sendable = (from: string) => !!from && !FREE_MAIL.test(from.trim());
 /** Resend's shared test sender only delivers to the Resend account's own address. */
-export const sender = (env: Env, s: Settings) => s.replyFrom || env.EMAIL_FROM?.trim() || 'huismax <onboarding@resend.dev>';
+export const sender = (env: Env, s: Settings) =>
+  (sendable(s.replyFrom) ? s.replyFrom : '') || env.EMAIL_FROM?.trim() || 'huismax <onboarding@resend.dev>';
 export const emailReady = (env: Env, s: Settings) => !!(env.RESEND_API_KEY && destination(env, s));
 
 /** An IPv6 visitor controls a whole /64, so they are counted per /64, not per address. */
@@ -81,7 +88,7 @@ export async function saveMessage(env: Env, m: { name: string; email: string; bo
 }
 
 /** Sends the message through Resend. Returns whether it went out; never throws. */
-export async function emailMessage(env: Env, s: Settings, m: Message): Promise<boolean> {
+export async function emailMessage(env: Env, s: Settings, m: Message, subject = `huismax — reply${m.name ? ` from ${m.name}` : ''}`): Promise<boolean> {
   if (!emailReady(env, s)) return false;
   try {
     // past the daily cap, messages are only kept in /admin
@@ -93,7 +100,7 @@ export async function emailMessage(env: Env, s: Settings, m: Message): Promise<b
       body: JSON.stringify({
         from: sender(env, s),
         to: [destination(env, s)],
-        subject: `huismax — reply${m.name ? ` from ${m.name}` : ''}`,
+        subject,
         text: `${m.body}\n\n— ${m.name || 'no name'}${m.email ? ` <${m.email}>` : ''}\n${m.created_at}`,
         ...(m.email ? { reply_to: m.email } : {}),
       }),

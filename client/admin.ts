@@ -88,7 +88,7 @@ function cms(main: HTMLElement, data: AdminData) {
   music(main, data);
 
   for (const el of $$('[data-photos]', main)) {
-    photoManager(el, el.dataset.photos as 'photography' | 'hiking', data.collections.photos ?? [], data.defs.photos, data.media);
+    photoManager(el, el.dataset.photos as 'photography' | 'hiking' | 'dj', data.collections.photos ?? [], data.defs.photos, data.media);
   }
 
   const box = $('[data-inbox]', main);

@@ -93,7 +93,7 @@ export const COLLECTIONS = {
     flagDefault: 0,
     order: 'sort',
     fields: [
-      { name: 'album', type: 'enum', label: 'album', options: ['photography', 'hiking'], required: true },
+      { name: 'album', type: 'enum', label: 'album', options: ['photography', 'hiking', 'dj'], required: true },
       t('title', 'title', 120),
       t('caption', 'caption', 400, { type: 'long' }),
       t('location', 'location', 80),
@@ -334,6 +334,8 @@ export type Settings = {
   pages: Record<PageKeyCms, boolean>;
   /** one line under each page title, also the page's meta description */
   intros: Record<PageKeyCms, string>;
+  /** /dj: the one-sentence pitch at the top (also the page's description) and the bio (paragraphs split by a blank line) */
+  dj: { pitch: string; bio: string };
   /** PRIVATE (never rendered): where /reply messages are emailed, and the Resend sender */
   replyTo: string;
   replyFrom: string;
@@ -351,6 +353,12 @@ export const SETTINGS_DEFAULTS: Settings = {
   nav: { music: true, dj: true, now: true, homelab: true, reply: true },
   pages: { photographer: true, dj: true, hiking: true, 'vibe-coder': true, music: true, now: true, reply: true, homelab: true },
   intros: { photographer: '', dj: '', hiking: '', 'vibe-coder': '', music: '', now: '', reply: '', homelab: '' },
+  dj: {
+    pitch: "I'm huismax, a Bay Area house DJ who mixes every track into one unbroken groove, so your dance floor never goes quiet.",
+    bio:
+      "I'm Max, and huismax is the name I DJ under. I play house music: warm, driving grooves around 122 BPM, beatmatched so every track slides into the next without a gap. The mix on this page was recorded in one continuous take, so what you hear is what you get on the night.\n\n" +
+      "This page is also my live channel: when I'm on air, you can tune in right here and request what I play next. Bookings are open for campus events, house parties, birthdays and private events, and I shape every set around the crowd in front of me. Tell me about yours below.",
+  },
   replyTo: '',
   replyFrom: '', // empty: EMAIL_FROM, else Resend's test sender (see reply.ts)
 };
@@ -408,8 +416,35 @@ export function validateSettings(input: Record<string, unknown>): Partial<Settin
     }
     out.intros = cur as Settings['intros'];
   }
+  if ('dj' in input) {
+    const src = input.dj as Record<string, unknown>;
+    if (!src || typeof src !== 'object') throw new InputError('bad dj');
+    const cur: Partial<Settings['dj']> = {};
+    if ('pitch' in src) {
+      const v = typeof src.pitch === 'string' ? src.pitch.replace(/\s+/g, ' ').trim() : '';
+      if (!v) throw new InputError('the pitch is required');
+      if (v.length > MAX_PITCH) throw new InputError(`pitch: ${MAX_PITCH} characters max`);
+      cur.pitch = v;
+    }
+    if ('bio' in src) {
+      // paragraphs survive (a blank line between them); everything else is plain text
+      const v = (typeof src.bio === 'string' ? src.bio : '')
+        .replace(/\r\n?/g, '\n')
+        .split('\n')
+        .map((l) => l.replace(/[ \t]+/g, ' ').trim())
+        .join('\n')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+      if (v.length > MAX_BIO) throw new InputError(`bio: ${MAX_BIO} characters max`);
+      cur.bio = v;
+    }
+    out.dj = cur as Settings['dj'];
+  }
   return out;
 }
+
+export const MAX_PITCH = 200;
+export const MAX_BIO = 1500;
 
 export async function getSettings(env: Env): Promise<Settings> {
   const { results } = await env.DB!.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>();
@@ -431,7 +466,7 @@ export async function getSettings(env: Env): Promise<Settings> {
 const UPSERT = 'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET updated_at = excluded.updated_at, value = ';
 
 /**
- * Saves the given settings and returns the full result. Maps (nav, pages, intros) are merged inside D1 with
+ * Saves the given settings and returns the full result. Maps (nav, pages, intros, dj) are merged inside D1 with
  * json_patch, so two switches flipped a moment apart can't overwrite each other.
  */
 export async function saveSettings(env: Env, input: Record<string, unknown>): Promise<Settings> {

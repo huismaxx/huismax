@@ -21,6 +21,7 @@ export type TrackEvent =
   | 'idea-sent'
   | 'reply-sent'
   | 'dj-request-sent'
+  | 'dj-booking-sent'
   | 'chat-start' // a visitor's first message
   | 'listen-live'
   | 'outbound'; // { host }

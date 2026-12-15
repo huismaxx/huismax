@@ -5,12 +5,13 @@ import { playingNow, spotify } from '../lib/spotify';
 import { readSpectrum } from '../lib/viz';
 import type { PageInit } from '../main';
 import { initRequests } from './dj-requests';
+import { initBooking } from './dj-booking';
 import { consoleLyrics } from './dj-lyrics';
-
-type Mix = { id: string; no: string; title: string; audioUrl: string };
+import { initWave, levels, resample, type Mix } from './dj-wave';
 
 export const initDJ: PageInit = (main, scope) => {
   initRequests(main, scope);
+  initBooking(main, scope);
   consoleLyrics(main, scope);
   const mixes = readJSON<Mix[]>('mix-data', main) ?? [];
   const title = $('[data-dj-title]', main)!;
@@ -26,6 +27,8 @@ export const initDJ: PageInit = (main, scope) => {
   const listenersEl = $('[data-dj-listeners]', main)!;
   const volume = $('[data-dj-volume]', main)!;
   const volumeInput = $<HTMLInputElement>('[data-dj-volume-input]', volume)!;
+  // the newest mix's date and line, and its waveform: off air only (on air the console is the stream)
+  const offAir = [$('[data-dj-about]', main), $('[data-dj-wave]', main)].filter((el): el is HTMLElement => !!el);
 
   /* ——— the radio (/api/dj-status): listener count while on air ——— */
   let radio: { live: boolean; listeners: number } | null = null;
@@ -84,6 +87,7 @@ export const initDJ: PageInit = (main, scope) => {
     artist.hidden = !song;
     kicker.textContent = s.isLive ? (song && s.sessionTitle ? `now playing · ${s.sessionTitle}` : 'now playing') : latest ? `latest · ${latest.no}` : 'archive';
     if (latestBtn) latestBtn.hidden = s.isLive;
+    for (const el of offAir) el.hidden = s.isLive;
     startedAt = s.isLive && s.startedAt ? Date.parse(s.startedAt) : null;
     tickClock();
     paintRadio();
@@ -119,6 +123,7 @@ export const initDJ: PageInit = (main, scope) => {
     }) as () => void,
   );
 
+  const start = (mix: Mix) => player.play({ kind: 'mix', id: mix.id, title: `${mix.no} — ${mix.title}`, url: mix.audioUrl });
   scope.on(main, 'click', (e: MouseEvent) => {
     const b = (e.target as Element).closest<HTMLButtonElement>('[data-play-mix]');
     if (!b) return;
@@ -127,14 +132,18 @@ export const initDJ: PageInit = (main, scope) => {
     const ps = player.state();
     // after an error, pressing again reloads the mix instead of toggling the failed one
     if (ps.source?.id === mix.id && ps.status !== 'error') player.toggle();
-    else player.play({ kind: 'mix', id: mix.id, title: `${mix.no} — ${mix.title}`, url: mix.audioUrl });
+    else start(mix);
   });
+  initWave(main, scope, mixes, start);
 
-  /* ——— static mini waveforms per mix, seeded by id ——— */
+  /* ——— mini waveforms in the archive: the mix's real one when stored, else a stand-in seeded by its id ——— */
   for (const el of $$('[data-wave]', main)) {
+    const real = mixes.find((m) => m.id === el.dataset.wave)?.wave;
     let h = 0;
     for (const ch of el.dataset.wave!) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const shape = real ? resample(levels(real), 40) : null;
     const bars = Array.from({ length: 40 }, (_, i) => {
+      if (shape) return `<i style="--h:${(0.1 + shape[i] * 0.9).toFixed(2)}"></i>`;
       h = (h * 1103515245 + 12345) >>> 0;
       const env = Math.sin((i / 39) * Math.PI) * 0.6 + 0.4;
       return `<i style="--h:${(((h >>> 8) % 100) / 100 * env * 0.9 + 0.1).toFixed(2)}"></i>`;

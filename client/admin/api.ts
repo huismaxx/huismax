@@ -16,6 +16,7 @@ export type Settings = {
   nav: Record<'music' | 'dj' | 'now' | 'homelab' | 'reply', boolean>;
   pages: Record<PageKey, boolean>;
   intros: Record<PageKey, string>;
+  dj: { pitch: string; bio: string };
   replyTo: string;
   replyFrom: string;
 };

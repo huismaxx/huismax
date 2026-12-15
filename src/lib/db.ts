@@ -7,6 +7,7 @@ import m0005 from '../../migrations/0005_projects_muse.sql';
 import m0006 from '../../migrations/0006_tools.sql';
 import m0007 from '../../migrations/0007_tools_more.sql';
 import m0008 from '../../migrations/0008_ideas.sql';
+import m0009 from '../../migrations/0009_dj_page.sql';
 
 /**
  * D1 schema + first content, applied by the worker itself: the site deploys from a git push, so nobody runs
@@ -22,6 +23,7 @@ const MIGRATIONS: [name: string, sql: string][] = [
   ['0006_tools.sql', m0006],
   ['0007_tools_more.sql', m0007],
   ['0008_ideas.sql', m0008],
+  ['0009_dj_page.sql', m0009],
 ];
 
 let done = false;

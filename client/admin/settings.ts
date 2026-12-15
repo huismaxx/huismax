@@ -3,16 +3,17 @@ import { api, type Settings } from './api';
 import { label, paint, track, watch } from './state';
 
 /**
- * Settings forms rendered by the server (src/views/admin.tsx): inputs named by path ("headline",
- * "nav.music", "intros.dj"). Text saves with the form's button (only changed keys are sent);
+ * Settings forms rendered by the server (src/views/admin.tsx): inputs and text areas named by path ("headline",
+ * "nav.music", "intros.dj", "dj.bio"). Text saves with the form's button (only changed keys are sent);
  * switches save the moment they flip.
  */
 
-type Control = HTMLInputElement;
+type Control = HTMLInputElement | HTMLTextAreaElement;
 
 const get = (s: Settings, path: string): unknown => path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], s);
-const valueOf = (c: Control) => (c.type === 'checkbox' ? c.checked : c.value);
-const show = (c: Control, v: unknown) => (c.type === 'checkbox' ? (c.checked = !!v) : (c.value = String(v ?? '')));
+const isSwitch = (c: Control): c is HTMLInputElement => c.type === 'checkbox';
+const valueOf = (c: Control) => (isSwitch(c) ? c.checked : c.value);
+const show = (c: Control, v: unknown) => (isSwitch(c) ? (c.checked = !!v) : (c.value = String(v ?? '')));
 
 /** { "nav.music": true, headline: "x" } → { nav: { music: true }, headline: "x" } */
 function payload(controls: Control[]) {
@@ -29,7 +30,7 @@ export function settingsForms(root: ParentNode, initial: Settings, onSaved: (s: 
   let current = initial;
 
   for (const form of $$<HTMLFormElement>('form[data-settings]', root)) {
-    const controls = [...form.querySelectorAll<Control>('input[name]')];
+    const controls = [...form.querySelectorAll<Control>('input[name], textarea[name]')];
     const texts = controls.filter((c) => c.type !== 'checkbox');
     const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
     const state = label(form.querySelector<HTMLElement>('[data-state]')!);
@@ -63,7 +64,7 @@ export function settingsForms(root: ParentNode, initial: Settings, onSaved: (s: 
     form.addEventListener('change', async (e) => {
       const c = e.target as Control;
       if (c.type !== 'checkbox') return;
-      if (!(await save([c]))) c.checked = !c.checked;
+      if (isSwitch(c) && !(await save([c]))) c.checked = !c.checked;
     });
     form.addEventListener('submit', (e) => {
       e.preventDefault();

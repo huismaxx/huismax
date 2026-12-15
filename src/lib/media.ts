@@ -44,7 +44,9 @@ export async function readImage(file: unknown, max: number, label: string) {
 }
 
 /** Stores an image under `<prefix>/<id>-<random>[-t].<ext>` and returns the key. */
-export async function putImage(env: Env, prefix: 'photos/photography' | 'photos/hiking' | 'covers', id: string, img: { bytes: Uint8Array; ext: Ext; type: string }, suffix = '') {
+export type ImagePrefix = 'photos/photography' | 'photos/hiking' | 'photos/dj' | 'covers';
+
+export async function putImage(env: Env, prefix: ImagePrefix, id: string, img: { bytes: Uint8Array; ext: Ext; type: string }, suffix = '') {
   const key = `${prefix}/${id.toLowerCase().replace(/[^a-z0-9]/g, '') || 'x'}-${rand()}${suffix}.${img.ext}`;
   await env.MEDIA!.put(key, img.bytes, { httpMetadata: { contentType: img.type, cacheControl: 'public, max-age=31536000, immutable' } });
   return key;
@@ -55,8 +57,12 @@ export async function deleteKeys(env: Env, keys: (string | number | undefined)[]
   if (env.MEDIA && list.length) await env.MEDIA.delete(list);
 }
 
-/** Only keys this module could have written. */
-export const validKey = (key: string) => /^(photos\/(photography|hiking)|covers)\/[a-z0-9]+-[a-z0-9]+(-t)?\.(jpg|png|webp|avif)$/.test(key);
+/**
+ * Only keys this module could have written, plus mix audio (`mixes/<name>-<random>.m4a|mp3`), which is put into R2 by
+ * hand (wrangler r2 object put) and served like a photo: public once a published session links to it.
+ */
+export const validKey = (key: string) =>
+  /^(photos\/(photography|hiking|dj)|covers)\/[a-z0-9]+-[a-z0-9]+(-t)?\.(jpg|png|webp|avif)$/.test(key) || /^mixes\/[a-z0-9]+-[a-z0-9]+\.(m4a|mp3)$/.test(key);
 
 /** Width/height as reported by the admin (after its resize); only used for layout. */
 export const dim = (v: unknown) => {
@@ -65,8 +71,9 @@ export const dim = (v: unknown) => {
 };
 
 /**
- * Serves an image. Published media is public and cached forever (keys never change: replacing an image
- * writes a new key). Unpublished media is only served to the admin, uncached.
+ * Serves an image or a mix. Published media is public and cached forever (keys never change: replacing an image
+ * writes a new key). Unpublished media is only served to the admin, uncached. Range requests get a 206, which
+ * Safari needs before it plays audio at all, and which lets every browser seek in a mix.
  */
 export async function serve(env: Env, req: Request, key: string, isPublic: boolean) {
   const obj = await env.MEDIA!.get(key, { onlyIf: req.headers, range: req.headers });

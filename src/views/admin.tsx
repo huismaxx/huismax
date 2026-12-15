@@ -145,6 +145,22 @@ const Text = (p: { name: string; label: string; value: string; max?: number; hin
   );
 };
 
+/** A settings text area (paragraphs); saved with its form's button, like Text. */
+const Area = (p: { name: string; label: string; value: string; max?: number; hint?: string; rows?: number }) => {
+  const id = `s-${p.name.replace(/\W/g, '-')}`;
+  return (
+    <div class="f f-wide">
+      <label class="f-label mono" for={id}>
+        {p.label}
+      </label>
+      <textarea class="a-field a-field-area" id={id} name={p.name} maxlength={p.max} rows={p.rows ?? 6}>
+        {p.value}
+      </textarea>
+      {p.hint && <span class="f-hint mono dim">{p.hint}</span>}
+    </div>
+  );
+};
+
 const Toggle = ({ name, label, checked }: { name: string; label: string; checked: boolean }) => (
   <label class="tog">
     <input type="checkbox" name={name} checked={checked} />
@@ -371,12 +387,17 @@ export const Admin = ({ live, radio, presence, kv, spotify, monitoring, data, db
           {!s ? <NoDb error={dbError} /> : <Coll name="now" label="now" />}
         </Section>
 
-        <Section id="dj" settings={s} note="published sessions appear on /dj, highest number first. none published → the page keeps its empty state.">
+        <Section id="dj" settings={s} note="the pitch, bio, photos, mixes and requests on /dj. booking requests from the page arrive in reply, with your messages.">
           {!s ? (
             <NoDb error={dbError} />
           ) : (
             <>
-              <Coll name="dj" label="sessions" note="new sessions start as drafts. save one first, then add a cover." />
+              <SettingsForm label="top of the page" note="who you are, your sound and why to book you, in one sentence. it is also the page's description in search results and link previews.">
+                <Text name="dj.pitch" label="pitch" value={s.dj.pitch} max={200} wide required />
+                <Area name="dj.bio" label="bio" value={s.dj.bio} max={1500} hint="a blank line starts a new paragraph. empty = no about section." />
+              </SettingsForm>
+              <div data-photos="dj" />
+              <Coll name="dj" label="sessions" note="new sessions start as drafts. save one first, then add a cover. the newest published one with audio plays at the top of /dj." />
               <Coll
                 name="requests"
                 label="requests"
@@ -442,7 +463,7 @@ export const Admin = ({ live, radio, presence, kv, spotify, monitoring, data, db
               </section>
               <SettingsForm label="where messages go">
                 <Text name="replyTo" label="send messages to" type="email" value={s.replyTo} max={200} placeholder="you@example.com" />
-                <Text name="replyFrom" label="sender" value={s.replyFrom} max={120} hint="empty = EMAIL_FROM from Cloudflare. name <address> on a domain verified in Resend" />
+                <Text name="replyFrom" label="sender" value={s.replyFrom} max={120} hint="empty = EMAIL_FROM from Cloudflare. name <address> on a domain verified in Resend. a gmail.com or other free-mail address is skipped: resend can't send from it" />
               </SettingsForm>
             </>
           )}

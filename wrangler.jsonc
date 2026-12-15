@@ -35,8 +35,9 @@
   // No id needed: wrangler creates the namespace on first deploy.
   "kv_namespaces": [{ "binding": "STATE" }],
   // CMS content (src/lib/cms.ts). Created on first deploy like STATE; the worker applies migrations/ itself.
-  // Named so a retried deploy finds the database instead of trying to create it twice.
-  "d1_databases": [{ "binding": "DB", "database_name": "huismax-db", "migrations_dir": "migrations" }],
+  // Named so a retried deploy finds the database instead of trying to create it twice. The id is the database the live
+  // worker is bound to: with it, a deploy doesn't look the database up (the deploy token has no D1 access).
+  "d1_databases": [{ "binding": "DB", "database_name": "huismax-db", "database_id": "ff5e8509-be50-4f67-a791-a595a7cd7276", "migrations_dir": "migrations" }],
   // Uploaded photos and DJ covers (src/lib/media.ts). Also created on first deploy.
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "huismax-media" }],
   // Branch previews (`wrangler preview`, which Workers Builds runs for every branch but main) require this block.

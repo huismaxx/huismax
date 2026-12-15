@@ -1,7 +1,3 @@
-.dj-head { grid-template-columns: 1fr auto; align-items: end; }
-.dj-head .crumb { grid-column: 1 / -1; }
-.dj-head .page-title { font-size: clamp(56px, 11vw, 176px); }
-.dj-head .live-mark { margin-bottom: 1.2em; }
 
 .console {
   position: relative;
@@ -82,8 +78,6 @@
 .archive { padding-top: clamp(56px, 8vw, 96px); }
 
 @media (max-width: 860px) {
-  .dj-head { grid-template-columns: 1fr; }
-  .dj-head .live-mark { margin: 0; }
   .console-bar { grid-template-columns: 1fr 1fr; }
   .soon { margin: 0; justify-self: start; }
   .console-bar .console-cell:first-child { grid-column: 1 / -1; }
@@ -101,9 +95,6 @@
 .console-title { overflow-wrap: anywhere; }
 .console-artist { display: block; margin-top: 6px; color: var(--fg-2); font-size: var(--t-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* intro spans the head; the live mark keeps its place beside the title */
-.dj-head .page-intro { grid-column: 1 / -1; }
-.dj-head .live-mark { grid-column: 2; grid-row: 2; }
 
 /* ——— sessions ——— */
 .mix { align-items: start; }
@@ -162,10 +153,6 @@
 .console-volume input:hover::-webkit-slider-thumb, .console-volume input:focus-visible::-webkit-slider-thumb { transform: scale(1.25); }
 .console-volume input:hover::-moz-range-thumb, .console-volume input:focus-visible::-moz-range-thumb { transform: scale(1.25); }
 .console-volume input:focus-visible { outline: 1px solid var(--fg-2); outline-offset: 6px; }
-@media (max-width: 860px) {
-  /* one column on a phone: the live mark sits under the title instead of opening a second column (crumb beside title) */
-  .dj-head .live-mark { grid-column: 1; grid-row: auto; }
-}
 
 /* ——— requests: what to play next live (the form shares /reply's styles) ——— */
 .requests { padding-top: clamp(56px, 8vw, 96px); }
@@ -182,4 +169,128 @@
 .requests-empty { padding: 12px 0; border-top: 1px solid var(--line); }
 @media (max-width: 760px) {
   .requests-cols { grid-template-columns: 1fr; }
+}
+
+/* ——— the top: logo, the one-sentence pitch, what to do next; the first photo beside it ——— */
+.dj-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  grid-template-areas: 'crumb crumb' 'text photo';
+  gap: 28px clamp(32px, 5vw, 80px);
+  align-items: end;
+  padding: clamp(40px, 8vh, 96px) 0 clamp(56px, 8vw, 96px);
+}
+.dj-hero.is-text { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'crumb' 'text'; }
+.dj-hero > .crumb { grid-area: crumb; }
+.dj-hero-text { grid-area: text; display: grid; justify-items: start; gap: 28px; min-width: 0; }
+.dj-hero-photo { grid-area: photo; margin: 0; }
+.dj-hero-photo img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; object-position: 50% 25%; border-radius: 4px; background: var(--bg-3); }
+
+/* the logo (src/views/pages/dj-logo.tsx): the knob's gap in the rail is a halo in the page colour */
+.dj-logo { display: block; width: min(100%, 520px); height: auto; fill: currentColor; color: var(--fg); }
+.dj-logo-cap { stroke: var(--bg); paint-order: stroke; }
+.dj-logo-groove { fill: var(--bg); }
+/* the knob crossfades in from the rail's start, once: always in the blend */
+@media (prefers-reduced-motion: no-preference) {
+  .dj-logo-knob { animation: dj-fader 1.2s var(--ease) 0.35s both; }
+}
+@keyframes dj-fader { from { transform: translateX(-1719.8px); } }
+
+.dj-pitch {
+  max-width: 21ch;
+  font: 500 clamp(30px, 4vw, 58px) / 1.04 var(--font-sans);
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.dj-hero .page-intro { margin-top: -8px; }
+.dj-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.dj-cta-time { opacity: 0.55; font-variant-numeric: tabular-nums; }
+.dj-cta-book {
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 44px; padding: 0 22px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  font-size: var(--t-sm);
+  transition: box-shadow var(--fast), transform var(--fast) var(--ease);
+}
+.dj-cta-book:hover, .dj-cta-book:focus-visible { box-shadow: inset 0 0 0 1px var(--fg); transform: translateY(2px); }
+.dj-follow { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: var(--t-sm); }
+.dj-follow a { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; color: var(--fg-2); transition: color var(--fast); }
+.dj-follow a:hover, .dj-follow a:focus-visible { color: var(--fg); }
+.dj-follow-handle { color: var(--fg); }
+.dj-hero .live-mark:has([data-live-label]:empty) { display: none; }
+
+/* ——— the mix: the console, with the newest mix's line and its real waveform ——— */
+.console-about { display: block; margin-top: 8px; max-width: 60ch; color: var(--fg-2); font-size: var(--t-sm); line-height: 1.5; }
+.dj-page[data-live='off'] .console[data-has-mix] .console-title { color: var(--fg); }
+.console-wave { display: flex; align-items: center; gap: 20px; padding: 0 24px 22px; }
+.wave { position: relative; flex: 1; min-width: 0; height: 52px; cursor: pointer; touch-action: pan-y; -webkit-user-select: none; user-select: none; border-radius: 2px; }
+.wave-canvas { display: block; width: 100%; height: 100%; }
+.wave:focus-visible { outline: 1px solid var(--fg-2); outline-offset: 6px; }
+.console-time { flex: none; font-size: var(--t-xs); color: var(--fg-2); font-variant-numeric: tabular-nums; }
+.dj-mix-tracks { margin-top: 12px; }
+.dj-mix .archive { padding-top: clamp(40px, 6vw, 64px); }
+
+/* ——— about: a photo and the bio ——— */
+.dj-about, .dj-photos, .dj-book { padding-top: clamp(56px, 8vw, 96px); }
+/* "book me" jumps here: clear the sticky header */
+.dj-book { scroll-margin-top: calc(var(--header-h) - clamp(56px, 8vw, 96px) + 24px); }
+.dj-about-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px clamp(32px, 6vw, 88px); align-items: center; padding-top: 22px; }
+.dj-about.is-text .dj-about-cols { grid-template-columns: minmax(0, 1fr); }
+.dj-about-photo { margin: 0; }
+.dj-about-photo img { display: block; width: 100%; height: auto; border-radius: 4px; background: var(--bg-3); }
+.dj-bio { display: grid; gap: 1.1em; max-width: 58ch; font-size: clamp(17px, 1.4vw, 20px); line-height: 1.6; letter-spacing: -0.01em; color: var(--fg-2); }
+.dj-bio p:first-child { color: var(--fg); }
+
+/* ——— photos: one row, every photo the same height (each grows by its width / height) ——— */
+.dj-gallery { display: flex; flex-wrap: wrap; gap: clamp(12px, 1.6vw, 24px); padding-top: 22px; }
+/* grow ×100: a row whose factors add up to less than 1 would leave a lone portrait photo short of the row's width */
+.dj-shot { flex: calc(var(--ar) * 100) 1 calc(var(--ar) * 240px); min-width: 0; margin: 0; }
+.dj-shot img { display: block; width: 100%; height: auto; aspect-ratio: var(--ar); object-fit: cover; border-radius: 4px; background: var(--bg-3); }
+
+/* ——— booking (the form shares /reply's styles) ——— */
+.dj-book-cols { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 32px clamp(32px, 6vw, 88px); padding-top: 22px; }
+.dj-book-intro { display: grid; align-content: start; gap: 18px; min-width: 0; }
+.dj-book-ask { font: 500 clamp(26px, 3.4vw, 40px)/1.05 var(--font-sans); letter-spacing: -0.03em; text-wrap: balance; overflow-wrap: anywhere; }
+.dj-book-note { max-width: 44ch; color: var(--fg-2); line-height: 1.55; }
+.dj-book-or { font-size: var(--t-sm); color: var(--fg-2); }
+.dj-book-or a, .dj-press a { color: var(--fg); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; transition: text-decoration-color var(--fast); }
+.dj-book-or a:hover, .dj-press a:hover, .dj-book-or a:focus-visible, .dj-press a:focus-visible { text-decoration-color: var(--fg); }
+.dj-press { font-size: var(--t-xs); }
+.reply-form.dj-book-form { border-top: 0; padding-top: 0; align-content: start; }
+.dj-book-form select {
+  width: 100%; min-width: 0; min-height: 44px;
+  padding: 10px 24px 10px 0;
+  -webkit-appearance: none; appearance: none;
+  background-color: var(--bg);
+  background-image: linear-gradient(45deg, transparent 50%, var(--fg-2) 50%), linear-gradient(135deg, var(--fg-2) 50%, transparent 50%);
+  background-position: calc(100% - 10px) 55%, calc(100% - 5px) 55%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  border: 0; border-bottom: 1px solid var(--line-2); border-radius: 0;
+  color: var(--fg);
+  font: 400 var(--t-lg)/1.35 var(--font-sans);
+  letter-spacing: -0.015em;
+  outline: none;
+  cursor: pointer;
+  transition: border-color var(--fast);
+}
+.dj-book-form select:focus { border-color: var(--fg); }
+.dj-book-form select:disabled { color: var(--fg-2); }
+.dj-book-form select:has(option[value='']:checked) { color: var(--fg-3); }
+.dj-book-form option { color: var(--fg); background: var(--bg-2); }
+.dj-book-form [aria-invalid='true'] { border-color: var(--fg); }
+.dj-book-form textarea::placeholder { color: var(--fg-3); }
+
+@media (max-width: 860px) {
+  .dj-hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'crumb' 'text' 'photo'; }
+  .dj-about-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .dj-book-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .console-wave { padding: 0 16px 18px; gap: 14px; }
+  .wave { height: 44px; }
 }

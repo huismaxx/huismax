@@ -49,6 +49,7 @@ Status: **live once merged.** Website ID `40d0a0b8-a849-4f29-b66e-85cfb3b35e92` 
 | `idea-sent` | /ideas, on success only | Idea submissions; no content |
 | `reply-sent` | /reply, on success only | Contact conversion |
 | `dj-request-sent` | /dj, on success only | Engagement with the channel |
+| `dj-booking-sent` | /dj booking form, on success only | Booking conversion (no names, emails or message text) |
 | `chat-start` | homepage chat_, a visitor's first message | Conversations started from the site (the messages themselves are counted in Chatwoot) |
 | `listen-live` | starting the live stream (any button) | Audience for live sets |
 | `outbound` {host} | any other external link | Where visitors go next |

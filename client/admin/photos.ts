@@ -7,13 +7,15 @@ import { orderSaver } from './order';
 import { isImageFile, photoForm, preparePhoto } from './image';
 
 /**
- * Photo manager for one album (/photographer or /hiking). The public page shows seven frames, NOT 1 … NOT 7;
- * published photos take them over in order. Uploads are resized here first, then sent one at a time.
+ * Photo manager for one album (/photographer, /hiking or /dj). The album pages show seven frames, NOT 1 … NOT 7;
+ * published photos take them over in order. /dj places them by order instead: the top of the page, beside the bio,
+ * then the photos section. Uploads are resized here first, then sent one at a time.
  */
 
-type Album = 'photography' | 'hiking';
-const FRAMES = 7;
-const PAGE: Record<Album, string> = { photography: '/photographer', hiking: '/hiking' };
+type Album = 'photography' | 'hiking' | 'dj';
+const FRAMES: Record<Album, number> = { photography: 7, hiking: 7, dj: 4 };
+const DJ_SLOTS = ['top', 'bio'];
+const PAGE: Record<Album, string> = { photography: '/photographer', hiking: '/hiking', dj: '/dj' };
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif';
 
 type Tile = { li: HTMLLIElement; img: HTMLImageElement; no: HTMLElement; title: HTMLElement; flag: HTMLInputElement; state: Label; prev: HTMLButtonElement; next: HTMLButtonElement; open: HTMLButtonElement };
@@ -142,22 +144,30 @@ export function photoManager(root: HTMLElement, album: Album, all: Item[], def: 
     });
     empty.hidden = photos.length > 0;
 
-    // the public page: published photos fill NOT 1 … NOT 7 in order
+    // the public page: published photos fill NOT 1 … NOT 7 in order (/dj: top, bio, photos)
     const live = photos.filter(isOn);
+    const n = FRAMES[album];
+    const slot = (i: number, filled: boolean) => (album === 'dj' ? DJ_SLOTS[i] ?? 'photos' : filled ? two(i + 1) : `NOT ${i + 1}`);
     frames.replaceChildren(
-      ...Array.from({ length: FRAMES }, (_, i) => {
+      ...Array.from({ length: Math.max(n, album === 'dj' ? live.length : 0) }, (_, i) => {
         const p = live[i];
         return h(
           'li',
           { class: `pv-slot${p ? ' is-filled' : ''}` },
           p ? h('img', { src: src(p.thumb_key || p.image_key), alt: '' }) : null,
-          h('span', { class: 'mono' }, p ? two(i + 1) : `NOT ${i + 1}`),
+          h('span', { class: 'mono' }, slot(i, !!p)),
         );
       }),
     );
     const drafts = photos.length - live.length;
-    countEl.textContent = `${Math.min(live.length, FRAMES)} of ${FRAMES} frames filled${live.length > FRAMES ? ` · +${live.length - FRAMES} more` : ''}${drafts ? ` · ${drafts} draft${drafts > 1 ? 's' : ''}` : ''}`;
-    framesNote.textContent = `the page shows ${FRAMES} frames, NOT 1 to NOT ${FRAMES}. published photos replace them in order; drafts stay here.`;
+    const draftNote = drafts ? ` · ${drafts} draft${drafts > 1 ? 's' : ''}` : '';
+    if (album === 'dj') {
+      countEl.textContent = `${live.length} published${draftNote}`;
+      framesNote.textContent = 'on /dj the first published photo opens the page, the second sits beside the bio, the rest make the photos section. drafts stay here.';
+    } else {
+      countEl.textContent = `${Math.min(live.length, n)} of ${n} frames filled${live.length > n ? ` · +${live.length - n} more` : ''}${draftNote}`;
+      framesNote.textContent = `the page shows ${n} frames, NOT 1 to NOT ${n}. published photos replace them in order; drafts stay here.`;
+    }
   }
 
   function replaceItem(p: Item) {
